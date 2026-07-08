@@ -1,0 +1,14 @@
+packages:
+  - "packages/*"
+
+# Supply-chain cooldown: a dependency version must have been published at least
+# this many minutes (4320 = 3 days) before pnpm will resolve it, blunting a
+# freshly-compromised release. Gates dependency *resolution* only — it does NOT
+# delay our own `pnpm publish`, and workspace: deps are exempt.
+minimumReleaseAge: 4320
+
+# pnpm 11 fails the install (strictDepBuilds) on any dependency lifecycle script
+# that isn't explicitly allowed here. esbuild runs a postinstall to fetch its
+# platform binary; everything else stays unbuilt.
+allowBuilds:
+  esbuild: true

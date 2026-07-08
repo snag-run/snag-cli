@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Failure Map (spike)</title>
+<script src="https://unpkg.com/cytoscape@3.30.2/dist/cytoscape.min.js"></script>
+<script src="https://unpkg.com/dagre@0.8.5/dist/dagre.min.js"></script>
+<script src="https://unpkg.com/cytoscape-dagre@2.5.0/cytoscape-dagre.js"></script>
+<style>
+  :root {
+    --bg: #0d1117; --panel: #161b22; --panel-2: #1c2128; --border: #30363d;
+    --text: #e6edf3; --muted: #8b949e; --accent: #58a6ff;
+    --crit: #f85149; --high: #ff8c42; --med: #e3b341; --low: #8b949e; --ok: #3fb950;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 14px/1.5 ui-sans-serif, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  #app { display: grid; grid-template-columns: 1fr 340px;
+    grid-template-rows: auto minmax(0,1fr) minmax(0,1fr) auto; height: 100vh; }
+  header { grid-column: 1 / -1; display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+    padding: 10px 16px; border-bottom: 1px solid var(--border); background: var(--panel); }
+  header h1 { font-size: 15px; margin: 0; font-weight: 600; }
+  header h1 small { color: var(--muted); font-weight: 400; }
+  .controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-left: auto; }
+  .toggle { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border: 1px solid var(--border);
+    border-radius: 6px; background: var(--panel-2); cursor: pointer; user-select: none; font-size: 12px; }
+  .toggle input { accent-color: var(--accent); margin: 0; }
+  .toggle.danger { border-color: #5a2a2a; }
+  .toggle.danger.active { background: #2d1416; border-color: var(--crit); color: #ffb4ae; }
+  .toggle.go.active { background: #122117; border-color: var(--ok); color: #7ee787; }
+  .sev-filter { display: inline-flex; gap: 4px; align-items: center; }
+  .pill { padding: 4px 9px; border-radius: 999px; border: 1px solid var(--border); cursor: pointer;
+    font-size: 11px; font-weight: 600; background: var(--panel-2); opacity: .45; }
+  .pill.on { opacity: 1; }
+  .pill[data-sev="critical"] { color: var(--crit); border-color: var(--crit); }
+  .pill[data-sev="high"]     { color: var(--high); border-color: var(--high); }
+  .pill[data-sev="medium"]   { color: var(--med);  border-color: var(--med); }
+  .pill[data-sev="low"]      { color: var(--low);  border-color: var(--low); }
+  #cy { grid-column: 1; grid-row: 2; width: 100%; height: 100%; background:
+    radial-gradient(circle at 20% 10%, #11161d 0%, var(--bg) 60%); }
+  aside { grid-column: 2; grid-row: 2; border-left: 1px solid var(--border); background: var(--panel);
+    overflow-y: auto; padding: 16px; }
+  aside .empty { color: var(--muted); font-style: italic; margin-top: 24px; }
+  .node-title { font-size: 16px; font-weight: 650; margin: 0 0 2px; }
+  .kind-tag { display: inline-block; font-size: 10px; letter-spacing: .04em; text-transform: uppercase;
+    color: var(--muted); margin-bottom: 14px; }
+  .badges { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+  .badge { font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--border); white-space: nowrap; }
+  .badge.crit { color: var(--crit); border-color: var(--crit); background: #2d1416; }
+  .badge.high { color: var(--high); border-color: var(--high); background: #2a1c12; }
+  .badge.med  { color: var(--med);  border-color: var(--med);  background: #2a2410; }
+  .badge.low  { color: var(--low);  border-color: var(--low); }
+  .badge.silent  { color: #d2a8ff; border-color: #6e40c9; background: #1d162b; }
+  .badge.handled { color: var(--ok); border-color: var(--ok); background: #122117; }
+  .badge.unhandled { color: var(--crit); border-color: var(--crit); background: #2d1416; }
+  .badge.miss { color: #ffb4ae; border-color: var(--crit); background: #2d1416; }
+  .field { margin-bottom: 14px; }
+  .field .label { font-size: 10px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin-bottom: 3px; }
+  .field .val { font-size: 13px; }
+  .field.fix { border-left: 2px solid var(--ok); padding-left: 10px; }
+  .ref { font-family: ui-monospace, monospace; font-size: 11px; color: var(--accent); }
+  pre.cmd { background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 10px;
+    font-size: 11px; overflow-x: auto; color: var(--text); }
+  .cy-error { display: flex; align-items: center; justify-content: center; height: 100%;
+    color: var(--muted); font-style: italic; }
+  .eff { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em;
+    padding: 2px 6px; border-radius: 4px; border: 1px solid var(--border); white-space: nowrap; }
+  .eff-trivial { color: var(--ok);   border-color: var(--ok);   background: #122117; }
+  .eff-small   { color: var(--accent); border-color: var(--accent); background: #0f2030; }
+  .eff-medium  { color: var(--med);  border-color: var(--med);  background: #2a2410; }
+  .eff-large   { color: var(--high); border-color: var(--high); background: #2a1c12; }
+
+  #tablewrap { grid-column: 1 / -1; grid-row: 3; border-top: 1px solid var(--border);
+    background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
+  .table-bar { display: flex; align-items: center; gap: 14px; padding: 0 16px;
+    border-bottom: 1px solid var(--border); font-size: 12px; color: var(--muted); flex: 0 0 auto; }
+  .tabs { display: flex; gap: 2px; }
+  .tab { appearance: none; background: none; border: none; border-bottom: 2px solid transparent;
+    color: var(--muted); font: inherit; font-size: 12px; font-weight: 600; padding: 9px 12px; cursor: pointer; }
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--text); border-bottom-color: var(--accent); }
+  .table-bar .count { margin-left: auto; }
+  .table-bar .hint { color: #5b636d; }
+  .table-scroll { overflow: auto; flex: 1 1 auto; min-height: 0; }
+  .table-scroll[hidden] { display: none; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  thead th { position: sticky; top: 0; z-index: 1; background: var(--panel-2); text-align: left;
+    padding: 8px 12px; border-bottom: 1px solid var(--border); cursor: pointer; user-select: none;
+    white-space: nowrap; font-weight: 600; color: var(--text); }
+  thead th.ctr { text-align: center; }
+  thead th:hover { color: var(--accent); }
+  thead th .arrow { color: var(--accent); font-size: 10px; margin-left: 3px; }
+  tbody td { padding: 7px 12px; border-bottom: 1px solid #21262d; vertical-align: top; }
+  tbody td.ctr { text-align: center; font-size: 13px; }
+  tbody td.lbl { font-weight: 600; white-space: nowrap; }
+  tbody td.trig { color: var(--muted); max-width: 460px; }
+  tbody td.fix { max-width: 600px; }
+  tbody tr { cursor: pointer; }
+  tbody tr:hover { background: #1b222b; }
+  tbody tr.rowsel { background: #18324f; }
+  tbody tr.addressed td.lbl { color: var(--muted); font-weight: 500; }
+  .dot-silent { color: #d2a8ff; } .dot-miss { color: var(--crit); }
+  .dot-ok { color: var(--ok); } .dot-no { color: var(--muted); }
+  .status-open { color: var(--high); font-weight: 600; }
+  .status-done { color: var(--ok); }
+  td.rpn { font-weight: 700; font-variant-numeric: tabular-nums; }
+  tr.brk td { background: #11161d; padding: 10px 16px 12px 28px; cursor: default; }
+  tr.brk:hover td { background: #11161d; }
+  .scorebox { display: flex; flex-direction: column; gap: 5px; max-width: 360px; }
+  .score { display: flex; align-items: center; gap: 8px; font-size: 11px; }
+  .score-l { width: 70px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; font-size: 10px; }
+  .pips { display: inline-flex; gap: 3px; }
+  .pip { width: 16px; height: 6px; border-radius: 2px; background: #30363d; }
+  .pip.on { background: var(--accent); }
+  .score-v { color: var(--text); font-weight: 600; font-size: 11px; }
+  .rpn-line { font-size: 12px; color: var(--muted); margin-top: 3px; }
+  .rpn-line b { color: var(--text); font-size: 15px; }
+  .rpn-line .rpn-max { color: #5b636d; font-size: 11px; }
+  .field .scorebox { margin-top: 6px; }
+  .copybtn { appearance: none; cursor: pointer; font: inherit; font-size: 11px; font-weight: 600;
+    color: var(--accent); background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px; padding: 5px 10px; white-space: nowrap; }
+  .copybtn:hover { border-color: var(--accent); }
+  .copybtn.mini { padding: 2px 8px; }
+  .copybtn.copied { color: var(--ok); border-color: var(--ok); }
+  .panel-copy { margin-top: 4px; display: flex; gap: 8px; }
+  #toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%) translateY(10px);
+    background: #1c2128; border: 1px solid var(--ok); color: #7ee787; padding: 8px 16px; border-radius: 8px;
+    font-size: 13px; font-weight: 600; opacity: 0; transition: opacity .15s, transform .15s; pointer-events: none; z-index: 50; }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; z-index: 100; }
+  .modal[hidden] { display: none; }
+  .modal-card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    width: min(720px, 92vw); max-height: 82vh; display: flex; flex-direction: column; box-shadow: 0 12px 40px rgba(0,0,0,.5); }
+  .modal-head { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--border); font-weight: 650; font-size: 14px; }
+  .modal-head #promptTitle { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .modal-x { appearance: none; background: none; border: none; color: var(--muted); font-size: 16px; cursor: pointer; }
+  .modal-x:hover { color: var(--text); }
+  .modal-body { margin: 0; padding: 16px; overflow: auto; font-family: ui-monospace, monospace; font-size: 12px;
+    line-height: 1.55; white-space: pre-wrap; color: var(--text); }
+  .modal-actions { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--border); }
+  .modal-hint { color: #5b636d; font-size: 11px; }
+
+  footer { grid-column: 1 / -1; grid-row: 4; padding: 6px 16px; border-top: 1px solid var(--border);
+    background: var(--panel); color: var(--muted); font-size: 11px; display: flex; gap: 18px; flex-wrap: wrap; }
+  footer b { color: var(--text); font-weight: 600; }
+  .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; vertical-align: middle; margin-right: 4px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>Failure Map <small id="subtitle">— spike</small></h1>
+    <div class="controls">
+      <label class="toggle"><input type="checkbox" id="showBoxes" checked /> Grouped</label>
+      <label class="toggle"><input type="checkbox" id="showFailures" checked /> Failure modes</label>
+      <label class="toggle"><input type="checkbox" id="silentOnly" /> Silent only</label>
+      <label class="toggle go" id="openWrap"><input type="checkbox" id="unaddressedOnly" /> Unaddressed only</label>
+      <label class="toggle danger" id="missWrap"><input type="checkbox" id="reviewMiss" /> ⚠ Review would miss</label>
+      <span class="sev-filter">
+        <span class="pill on" data-sev="critical">critical</span>
+        <span class="pill on" data-sev="high">high</span>
+        <span class="pill on" data-sev="medium">medium</span>
+        <span class="pill on" data-sev="low">low</span>
+      </span>
+    </div>
+  </header>
+
+  <div id="cy"></div>
+
+  <aside id="panel">
+    <p class="empty">Click a node (or a table row) to inspect it.<br/><br/>
+      The <b>blue spine</b> is the happy path. Everything branching off is a failure mode —
+      use the toggles to isolate the <b>silent</b> ones, the <b>unaddressed</b> ones, and the ones an
+      automated review <b>greenlights because they're correct on paper</b>.</p>
+  </aside>
+
+  <section id="tablewrap">
+    <div class="table-bar">
+      <div class="tabs">
+        <button class="tab active" data-tab="modes">Failure modes</button>
+        <button class="tab" data-tab="fixes">Suggested fixes</button>
+      </div>
+      <span class="count" id="tcount">—</span>
+      <button class="copybtn" id="copyAll" title="Copy fix prompts for all shown failures">Copy all shown</button>
+      <span class="hint">sort by column · click a row to locate · double-click for risk breakdown</span>
+    </div>
+
+    <div class="table-scroll" id="pane-modes">
+      <table id="modes-table">
+        <thead><tr>
+          <th data-key="rpn" class="ctr">RPN</th>
+          <th data-key="severity" class="ctr">Severity</th>
+          <th data-key="label">Failure mode</th>
+          <th data-key="silent" class="ctr">Silent</th>
+          <th data-key="handled" class="ctr">Addressed</th>
+          <th data-key="reviewMiss" class="ctr">Review miss</th>
+          <th data-key="trigger">Trigger</th>
+          <th data-key="ref">Source</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+
+    <div class="table-scroll" id="pane-fixes" hidden>
+      <table id="fixes-table">
+        <thead><tr>
+          <th data-key="rpn" class="ctr">RPN</th>
+          <th data-key="severity" class="ctr">Severity</th>
+          <th data-key="label">Failure mode</th>
+          <th data-key="ref">Source</th>
+          <th data-key="handled" class="ctr">Status</th>
+          <th data-key="fixEffort" class="ctr">Effort</th>
+          <th data-key="suggestedFix">Suggested fix</th>
+          <th class="ctr">Prompt</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer>
+    <span><span class="swatch" style="background:#2f81f7"></span><b>happy path</b></span>
+    <span><span class="swatch" style="background:#f85149"></span>critical</span>
+    <span><span class="swatch" style="background:#ff8c42"></span>high</span>
+    <span><span class="swatch" style="background:#e3b341"></span>medium</span>
+    <span><span class="swatch" style="background:#8b949e"></span>low</span>
+    <span><span class="swatch" style="background:#56d364"></span>recovery</span>
+    <span>dashed border = <b>silent</b></span>
+    <span>purple ring = <b>review would miss</b></span>
+  </footer>
+</div>
+<div id="toast"></div>
+<div id="promptModal" class="modal" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true">
+    <div class="modal-head">
+      <span id="promptTitle">Fix prompt</span>
+      <button class="modal-x" id="promptClose" title="Close (Esc)">✕</button>
+    </div>
+    <pre id="promptText" class="modal-body"></pre>
+    <div class="modal-actions">
+      <button class="copybtn" id="promptCopy">📋 Copy prompt</button>
+      <span class="modal-hint">paste into Cursor / Claude Code / Copilot · Esc to close</span>
+    </div>
+  </div>
+</div>
+
+<script>
+// ---------------------------------------------------------------------------
+// Data lives in a failure-map/v1 JSON. ?data=<file> selects it (default below).
+// Serve over HTTP (fetch is blocked under file://):
+//   cd spikes/failure-map && python3 -m http.server 8000
+// ---------------------------------------------------------------------------
+const DATA_URL = new URLSearchParams(location.search).get('data') || 'failure-map.v1.json';
+const SEV_COLOR  = { critical: '#f85149', high: '#ff8c42', medium: '#e3b341', low: '#8b949e' };
+const SEV_RANK   = { critical: 4, high: 3, medium: 2, low: 1 };
+const EFFORT_RANK = { trivial: 1, small: 2, medium: 3, large: 4 };
+const TEXT_KEYS  = new Set(['label', 'trigger', 'ref', 'suggestedFix']);
+
+const STYLE = [
+  { selector: 'node', style: {
+      'label': 'data(label)', 'text-wrap': 'wrap', 'text-valign': 'center', 'text-halign': 'center',
+      'color': '#e6edf3', 'font-size': 11, 'font-weight': 600,
+      'width': 'label', 'height': 'label', 'padding': '12px',
+      'border-width': 2, 'text-max-width': 150 }},
+  { selector: 'node[isGroup="yes"]', style: {
+      'shape': 'round-rectangle', 'background-color': '#3d4450', 'background-opacity': 0.08,
+      'border-width': 1, 'border-style': 'dashed', 'border-color': '#586069',
+      'label': 'data(label)', 'text-valign': 'top', 'text-halign': 'center', 'text-margin-y': -6,
+      'color': '#8b949e', 'font-size': 11, 'font-weight': 700, 'text-transform': 'uppercase',
+      'text-max-width': 400, 'padding': '22px' }},
+  { selector: 'node[kind="step"]', style: {
+      'shape': 'round-rectangle', 'background-color': '#16263f', 'border-color': '#2f81f7' }},
+  { selector: 'node[kind="terminal"]', style: {
+      'shape': 'round-rectangle', 'background-color': '#122117', 'border-color': '#3fb950',
+      'color': '#7ee787', 'font-size': 13 }},
+  { selector: 'node[kind="decision"]', style: {
+      'shape': 'diamond', 'background-color': '#2a2410', 'border-color': '#e3b341',
+      'text-max-width': 110, 'padding': '18px' }},
+  { selector: 'node[kind="recovery"]', style: {
+      'shape': 'round-rectangle', 'background-color': '#102619', 'border-color': '#56d364',
+      'color': '#7ee787' }},
+  { selector: 'node[kind="failure"]', style: {
+      'shape': 'round-rectangle', 'background-color': '#1b1014',
+      'border-color': ele => SEV_COLOR[ele.data('severity')] || '#8b949e' }},
+  { selector: 'node[kind="failure"][isSilent="yes"]', style: { 'border-style': 'dashed' }},
+  { selector: 'node[isMiss="yes"]', style: {
+      'underlay-color': '#a371f7', 'underlay-padding': 7, 'underlay-opacity': 0.35 }},
+  { selector: 'edge', style: {
+      'curve-style': 'bezier', 'target-arrow-shape': 'triangle', 'width': 2,
+      'label': 'data(elabel)', 'font-size': 9, 'color': '#8b949e',
+      'text-background-color': '#0d1117', 'text-background-opacity': 1, 'text-background-padding': 2 }},
+  { selector: 'edge[etype="happy"]', style: {
+      'line-color': '#2f81f7', 'target-arrow-color': '#2f81f7', 'width': 3 }},
+  { selector: 'edge[etype="branch"]', style: {
+      'line-color': '#6e7681', 'target-arrow-color': '#6e7681', 'line-style': 'dotted' }},
+  { selector: 'edge[etype="recovery"]', style: {
+      'line-color': '#56d364', 'target-arrow-color': '#56d364', 'line-style': 'dashed' }},
+  { selector: 'edge[etype="failure"]', style: {
+      'line-color': '#6e3a3a', 'target-arrow-color': '#6e3a3a', 'line-style': 'dashed' }},
+  { selector: 'node.selected', style: { 'border-width': 4 }},
+];
+
+const LAYOUT = { name: 'dagre', rankDir: 'LR', nodeSep: 28, rankSep: 80,
+  edgeWeights: e => e.data('etype') === 'happy' ? 5 : 1 };
+
+function rpnOf(n){ const s = n.scores; return s ? (s.severity * s.frequency * s.detection) : 0; }
+
+// failure-map/v1 drops categorical severity: scores.severity (1-5) is the single
+// source of truth, the band is derived (matches @snag/engine severityBand and the
+// extracted renderer). Fall back to a legacy categorical field if scores absent.
+function sevBand(n){
+  const s = n.scores && n.scores.severity;
+  if (!s) return n.severity || null;
+  return s >= 5 ? 'critical' : s === 4 ? 'high' : s === 3 ? 'medium' : 'low';
+}
+
+// canonical failure-map/v1 node -> uniform shape used by graph + tables + panel
+function mapNode(n) {
+  return {
+    id: n.id, kind: n.type, label: n.label,
+    parent: n.group ? 'grp::' + n.group : undefined,
+    grp: n.group ? 'grp::' + n.group : null,
+    severity: sevBand(n),
+    silent: !!n.silent, handled: !!n.handled, reviewMiss: !!n.reviewWouldMiss,
+    trigger: n.trigger || '', manifests: n.manifestation || '', ref: n.sourceRef || '',
+    suggestedFix: n.suggestedFix || '', fixEffort: n.fixEffort || null,
+    scores: n.scores || null, rpn: rpnOf(n),
+    isSilent: n.silent ? 'yes' : 'no',
+    isMiss: n.reviewWouldMiss ? 'yes' : 'no',
+  };
+}
+function toElements(doc) {
+  const els = [];
+  const groups = [...new Set(doc.nodes.map(n => n.group).filter(Boolean))];
+  for (const g of groups) els.push({ data: { id: 'grp::' + g, label: g, isGroup: 'yes' } });
+  for (const n of doc.nodes) els.push({ data: mapNode(n) });
+  for (const e of doc.edges) {
+    els.push({ data: { id: e.from + '__' + e.to, source: e.from, target: e.to,
+      etype: e.type, elabel: e.condition || '' } });
+  }
+  return els;
+}
+
+function sevClass(s){ return s === 'critical' ? 'crit' : s === 'high' ? 'high' : s === 'medium' ? 'med' : 'low'; }
+function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function effTag(e){ return e ? `<span class="eff eff-${e}">${e}</span>` : '<span class="dot-no">·</span>'; }
+function pips(v){ let s=''; for (let i=1;i<=5;i++) s += `<span class="pip${i<=v?' on':''}"></span>`; return s; }
+function scoreRow(l,v){ return `<div class="score"><span class="score-l">${l}</span><span class="pips">${pips(v)}</span><span class="score-v">${v}/5</span></div>`; }
+function scoreBars(f){
+  if (!f.scores) return '<div class="rpn-line">no risk scores</div>';
+  const s = f.scores;
+  return `<div class="scorebox">
+    ${scoreRow('Severity', s.severity)}${scoreRow('Frequency', s.frequency)}${scoreRow('Detection', s.detection)}
+    <div class="rpn-line">RPN = ${s.severity} × ${s.frequency} × ${s.detection} = <b>${f.rpn}</b> <span class="rpn-max">/ 125</span></div>
+  </div>`;
+}
+
+let SUBJECT = 'the analyzed code';
+let currentDetail = null;
+
+// agent-ready prompt for fixing one failure mode (inline review-comment style)
+function fixPrompt(f) {
+  const sc = f.scores;
+  const loc = f.ref || 'unknown location';
+  const flags = [
+    f.severity,
+    sc ? `RPN ${f.rpn} (S${sc.severity}×F${sc.frequency}×D${sc.detection})` : null,
+    f.silent ? 'silent — no error or crash' : null,
+    f.reviewMiss ? 'a line-by-line review would greenlight it' : null,
+    f.handled ? 'partially handled today' : 'currently unhandled',
+  ].filter(Boolean);
+  const out = [
+    `You are fixing ONE failure mode found by a failure-mode analysis of ${SUBJECT}.`,
+    ``,
+    `## Location`,
+    loc,
+    f.origin ? `Occurs at the "${f.origin}" step of the flow.` : null,
+    ``,
+    `## Failure mode`,
+    f.label.replace(/\n/g, ' '),
+    flags.join(' · '),
+    ``,
+    `## What goes wrong`,
+    `Trigger: ${f.trigger}`,
+    `Symptom: ${f.manifests}`,
+    f.suggestedFix ? `` : null,
+    f.suggestedFix ? `## Suggested direction${f.fixEffort ? ` (effort: ${f.fixEffort})` : ''}` : null,
+    f.suggestedFix ? f.suggestedFix : null,
+    ``,
+    `## Task`,
+    `1. Open ${loc} and read the surrounding function before changing anything; confirm this failure mode is actually reachable.`,
+    `2. Implement a minimal fix for the trigger above.${f.silent ? ' Because this failure is silent, also make the failure path observable (log / metric / surfaced error) as part of the fix.' : ''}`,
+    `3. Do not introduce new failure modes (no swallowed errors, no blocking the happy path).`,
+    `4. Add a regression test that reproduces the trigger and fails before your change.`,
+  ].filter(l => l !== null);
+  return out.join('\n');
+}
+
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 1600);
+}
+function copyText(text, btn, msg) {
+  const done = () => { toast(msg || 'Copied fix prompt'); if (btn) { btn.classList.add('copied'); setTimeout(() => btn.classList.remove('copied'), 1000); } };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
+  } else fallbackCopy(text, done);
+}
+function fallbackCopy(text, done) {
+  const ta = document.createElement('textarea');
+  ta.value = text; ta.style.position = 'fixed'; ta.style.top = '-1000px';
+  document.body.appendChild(ta); ta.focus(); ta.select();
+  let ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
+  ta.remove(); if (ok && done) done(); else toast('Copy failed — clipboard blocked');
+}
+
+// ---- prompt preview modal ----
+const _modal = document.getElementById('promptModal');
+const _promptText = document.getElementById('promptText');
+const _promptTitle = document.getElementById('promptTitle');
+function openPrompt(f) {
+  if (!f) return;
+  _promptTitle.textContent = f.label.replace(/\n/g, ' ');
+  _promptText.textContent = fixPrompt(f);
+  _modal.hidden = false;
+}
+function closePrompt() { _modal.hidden = true; }
+document.getElementById('promptClose').addEventListener('click', closePrompt);
+document.getElementById('promptCopy').addEventListener('click', () =>
+  copyText(_promptText.textContent, document.getElementById('promptCopy')));
+_modal.addEventListener('click', e => { if (e.target === _modal) closePrompt(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !_modal.hidden) closePrompt(); });
+
+// ---- detail panel ----
+const panel = document.getElementById('panel');
+panel.addEventListener('click', e => {
+  if (!currentDetail) return;
+  if (e.target.closest('[data-preview="prompt"]')) openPrompt(currentDetail);
+  else if (e.target.closest('[data-copy="prompt"]')) copyText(fixPrompt(currentDetail));
+});
+function showDetail(d) {
+  currentDetail = d.kind === 'failure' ? d : null;
+  if (d.kind !== 'failure') {
+    const kindLabel = { step:'Happy-path step', decision:'Decision point', terminal:'Terminal — success', recovery:'Recovery path' }[d.kind] || d.kind;
+    panel.innerHTML = `
+      <p class="node-title">${esc(d.label)}</p>
+      <span class="kind-tag">${kindLabel}</span>
+      <p style="color:var(--muted)">Part of the happy path / control flow. Select a
+      <b style="color:var(--text)">failure node</b> (the colored ones branching off) to see how it can go wrong.</p>`;
+    return;
+  }
+  panel.innerHTML = `
+    <p class="node-title">${esc(d.label)}</p>
+    <span class="kind-tag">Failure mode</span>
+    <div class="badges">
+      <span class="badge ${sevClass(d.severity)}">${d.severity}</span>
+      ${d.silent ? '<span class="badge silent">silent</span>' : ''}
+      <span class="badge ${d.handled ? 'handled' : 'unhandled'}">${d.handled ? 'addressed' : 'unaddressed'}</span>
+      ${d.reviewMiss ? '<span class="badge miss">⚠ review would miss</span>' : ''}
+    </div>
+    ${d.scores ? `<div class="field"><div class="label">Risk score</div>${scoreBars(d)}</div>` : ''}
+    <div class="field"><div class="label">Trigger</div><div class="val">${esc(d.trigger)}</div></div>
+    <div class="field"><div class="label">How it manifests</div><div class="val">${esc(d.manifests)}</div></div>
+    ${d.suggestedFix ? `<div class="field fix"><div class="label">Suggested fix ${d.fixEffort ? '· ' + effTag(d.fixEffort) : ''}</div><div class="val">${esc(d.suggestedFix)}</div></div>` : ''}
+    <div class="field"><div class="label">Source reference</div><div class="val ref">${esc(d.ref)}</div></div>
+    ${d.suggestedFix ? `<div class="panel-copy"><button class="copybtn" data-preview="prompt">👁 Preview</button><button class="copybtn" data-copy="prompt">📋 Copy prompt</button></div>` : ''}`;
+}
+
+// ---- shared filter (graph + both tables stay in sync) ----
+const ui = {
+  showFailures:    document.getElementById('showFailures'),
+  silentOnly:      document.getElementById('silentOnly'),
+  unaddressedOnly: document.getElementById('unaddressedOnly'),
+  reviewMiss:      document.getElementById('reviewMiss'),
+  missWrap:        document.getElementById('missWrap'),
+  openWrap:        document.getElementById('openWrap'),
+};
+const activeSev = new Set(['critical','high','medium','low']);
+function failureVisible(d) {
+  if (!ui.showFailures.checked) return false;
+  if (!activeSev.has(d.severity)) return false;
+  if (ui.silentOnly.checked && !d.silent) return false;
+  if (ui.unaddressedOnly.checked && d.handled) return false;
+  if (ui.reviewMiss.checked && !d.reviewMiss) return false;
+  return true;
+}
+
+function loadError(err) {
+  panel.innerHTML = `
+    <p class="node-title">Couldn't load ${esc(DATA_URL)}</p>
+    <span class="kind-tag">${esc(err)}</span>
+    <p style="color:var(--muted)">Browsers block <code>fetch()</code> under <code>file://</code>.
+    Serve the folder over HTTP instead:</p>
+    <pre class="cmd">cd spikes/failure-map
+python3 -m http.server 8000</pre>
+    <p style="color:var(--muted)">then open <span class="ref">http://localhost:8000/failure-map.html</span></p>`;
+  document.getElementById('cy').innerHTML = '<div class="cy-error">⚠ data not loaded — see the panel →</div>';
+}
+
+// ---- boot ----
+(async function init() {
+  let doc;
+  if (window.__FAILURE_MAP__) {
+    doc = window.__FAILURE_MAP__;            // single-file build: data inlined, no fetch
+  } else {
+    try {
+      const res = await fetch(DATA_URL, { cache: 'no-store' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      doc = await res.json();
+    } catch (err) {
+      loadError(err.message || String(err));
+      return;
+    }
+  }
+
+  if (doc.subject && doc.subject.title) {
+    SUBJECT = doc.subject.title;
+    document.getElementById('subtitle').textContent = '— ' + doc.subject.title + ' · spike';
+    document.title = 'Failure Map — ' + doc.subject.title;
+  }
+
+  const cy = cytoscape({
+    container: document.getElementById('cy'),
+    elements: toElements(doc),
+    wheelSensitivity: 0.2,
+    style: STYLE,
+    layout: LAYOUT,
+  });
+
+  const failures = doc.nodes.filter(n => n.type === 'failure').map(mapNode);
+  const byId = Object.fromEntries(failures.map(f => [f.id, f]));
+  // flow context: which step/decision each failure branches off (for the fix prompt)
+  const labelById = Object.fromEntries(doc.nodes.map(n => [n.id, n.label.replace(/\n/g, ' ')]));
+  doc.edges.forEach(e => { if (e.type === 'failure' && byId[e.to]) byId[e.to].origin = labelById[e.from]; });
+  const tcount = document.getElementById('tcount');
+
+  function cellVal(f, key) {
+    if (key === 'rpn')        return f.rpn || 0;
+    if (key === 'severity')   return SEV_RANK[f.severity] || 0;
+    if (key === 'fixEffort')  return EFFORT_RANK[f.fixEffort] || 0;
+    if (key === 'silent')     return f.silent ? 1 : 0;
+    if (key === 'handled')    return f.handled ? 1 : 0;
+    if (key === 'reviewMiss') return f.reviewMiss ? 1 : 0;
+    if (TEXT_KEYS.has(key))   return (f[key] || '').toLowerCase();
+    return 0;
+  }
+
+  function selectNode(id) {
+    const node = cy.getElementById(id);
+    cy.nodes().removeClass('selected');
+    if (node && node.length) {
+      node.addClass('selected');
+      showDetail(node.data());
+      if (node.style('display') !== 'none') cy.animate({ center: { eles: node } }, { duration: 300 });
+    }
+    document.querySelectorAll('#tablewrap tbody tr').forEach(r => r.classList.toggle('rowsel', r.dataset.id === id));
+  }
+
+  // generic sortable table bound to shared `failures` + filter, with dbl-click breakdown
+  function makeTable(tableEl, rowHtml, defaultKey) {
+    const thead = tableEl.querySelector('thead');
+    const tbody = tableEl.querySelector('tbody');
+    const state = { key: defaultKey, dir: 'desc' };
+    function render() {
+      const rows = failures.filter(failureVisible).sort((a, b) => {
+        const av = cellVal(a, state.key), bv = cellVal(b, state.key);
+        let c = av < bv ? -1 : av > bv ? 1 : 0;
+        if (state.dir === 'desc') c = -c;
+        if (c !== 0) return c;
+        return (b.rpn - a.rpn) || a.label.localeCompare(b.label);
+      });
+      tbody.innerHTML = rows.map(rowHtml).join('');
+      thead.querySelectorAll('th').forEach(th => {
+        const old = th.querySelector('.arrow'); if (old) old.remove();
+        if (th.dataset.key === state.key) {
+          const s = document.createElement('span');
+          s.className = 'arrow'; s.textContent = state.dir === 'asc' ? '▲' : '▼';
+          th.appendChild(s);
+        }
+      });
+      return rows.length;
+    }
+    thead.addEventListener('click', e => {
+      const th = e.target.closest('th'); if (!th || !th.dataset.key) return;
+      const k = th.dataset.key;
+      if (state.key === k) state.dir = state.dir === 'asc' ? 'desc' : 'asc';
+      else { state.key = k; state.dir = TEXT_KEYS.has(k) ? 'asc' : 'desc'; }
+      render(); updateCount();
+    });
+    tbody.addEventListener('click', e => {
+      const pv = e.target.closest('[data-preview-id]');
+      if (pv) { e.stopPropagation(); openPrompt(byId[pv.dataset.previewId]); return; }
+      const cp = e.target.closest('[data-copy-id]');
+      if (cp) { e.stopPropagation(); copyText(fixPrompt(byId[cp.dataset.copyId]), cp); return; }
+      const tr = e.target.closest('tr'); if (!tr || tr.classList.contains('brk')) return;
+      selectNode(tr.dataset.id);
+    });
+    tbody.addEventListener('dblclick', e => {
+      const tr = e.target.closest('tr'); if (!tr || tr.classList.contains('brk')) return;
+      const nxt = tr.nextElementSibling;
+      if (nxt && nxt.classList.contains('brk')) { nxt.remove(); return; }
+      const f = byId[tr.dataset.id]; if (!f) return;
+      const cols = thead.querySelectorAll('th').length;
+      const r = document.createElement('tr');
+      r.className = 'brk';
+      r.innerHTML = `<td colspan="${cols}">${scoreBars(f)}</td>`;
+      tr.after(r);
+    });
+    return render;
+  }
+
+  function statusCell(f){ return f.handled
+    ? '<span class="status-done">✓ addressed</span>'
+    : '<span class="status-open">○ open</span>'; }
+
+  const renderModes = makeTable(document.getElementById('modes-table'), f => `
+    <tr data-id="${f.id}" class="${f.handled ? 'addressed' : ''}">
+      <td class="ctr rpn">${f.rpn || '—'}</td>
+      <td class="ctr"><span class="badge ${sevClass(f.severity)}">${f.severity}</span></td>
+      <td class="lbl">${esc(f.label.replace(/\n/g,' '))}</td>
+      <td class="ctr">${f.silent ? '<span class="dot-silent">●</span>' : '<span class="dot-no">·</span>'}</td>
+      <td class="ctr">${f.handled ? '<span class="dot-ok">✓</span>' : '<span class="dot-no">—</span>'}</td>
+      <td class="ctr">${f.reviewMiss ? '<span class="dot-miss">⚠</span>' : '<span class="dot-no">·</span>'}</td>
+      <td class="trig">${esc(f.trigger)}</td>
+      <td class="ref">${esc(f.ref)}</td>
+    </tr>`, 'rpn');
+
+  const renderFixes = makeTable(document.getElementById('fixes-table'), f => `
+    <tr data-id="${f.id}" class="${f.handled ? 'addressed' : ''}">
+      <td class="ctr rpn">${f.rpn || '—'}</td>
+      <td class="ctr"><span class="badge ${sevClass(f.severity)}">${f.severity}</span></td>
+      <td class="lbl">${esc(f.label.replace(/\n/g,' '))}</td>
+      <td class="ref">${esc(f.ref)}</td>
+      <td class="ctr">${statusCell(f)}</td>
+      <td class="ctr">${effTag(f.fixEffort)}</td>
+      <td class="fix">${esc(f.suggestedFix)}</td>
+      <td class="ctr" style="white-space:nowrap"><button class="copybtn mini" data-preview-id="${f.id}" title="Preview prompt">👁</button> <button class="copybtn mini" data-copy-id="${f.id}" title="Copy prompt">📋</button></td>
+    </tr>`, 'rpn');
+
+  function updateCount() {
+    const vis = failures.filter(failureVisible);
+    const open = vis.filter(f => !f.handled).length;
+    const total = failures.length;
+    const base = vis.length === total ? `<b>${total}</b> failure modes` : `<b>${vis.length}</b> of ${total} (filtered)`;
+    tcount.innerHTML = `${base} · <b>${open}</b> unaddressed`;
+  }
+  function renderTables() { renderModes(); renderFixes(); updateCount(); }
+
+  document.getElementById('copyAll').addEventListener('click', () => {
+    const vis = failures.filter(failureVisible);
+    if (!vis.length) { toast('Nothing to copy'); return; }
+    const sep = '\n\n' + '─'.repeat(48) + '\n\n';
+    copyText(vis.map(fixPrompt).join(sep), document.getElementById('copyAll'),
+      `Copied ${vis.length} fix prompt${vis.length === 1 ? '' : 's'}`);
+  });
+
+  document.querySelectorAll('.tab').forEach(btn => btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b === btn));
+    const t = btn.dataset.tab;
+    document.getElementById('pane-modes').hidden = (t !== 'modes');
+    document.getElementById('pane-fixes').hidden = (t !== 'fixes');
+  }));
+
+  cy.on('tap', 'node', evt => {
+    if (evt.target.data('isGroup')) return;
+    const id = evt.target.id();
+    cy.nodes().removeClass('selected');
+    evt.target.addClass('selected');
+    showDetail(evt.target.data());
+    document.querySelectorAll('#tablewrap tbody tr').forEach(r => r.classList.toggle('rowsel', r.dataset.id === id));
+  });
+  cy.on('tap', evt => {
+    if (evt.target === cy) {
+      cy.nodes().removeClass('selected');
+      document.querySelectorAll('#tablewrap tbody tr').forEach(r => r.classList.remove('rowsel'));
+    }
+  });
+
+  function applyFilters() {
+    ui.missWrap.classList.toggle('active', ui.reviewMiss.checked);
+    ui.openWrap.classList.toggle('active', ui.unaddressedOnly.checked);
+    cy.batch(() => {
+      cy.nodes('[kind="failure"]').forEach(n => {
+        n.style('display', failureVisible(n.data()) ? 'element' : 'none');
+      });
+      cy.edges().forEach(e => {
+        const hidden = e.source().style('display') === 'none' || e.target().style('display') === 'none';
+        e.style('display', hidden ? 'none' : 'element');
+      });
+    });
+    renderTables();
+  }
+  ['showFailures','silentOnly','unaddressedOnly','reviewMiss'].forEach(k =>
+    ui[k].addEventListener('change', applyFilters));
+  document.querySelectorAll('.pill').forEach(p => p.addEventListener('click', () => {
+    const sev = p.dataset.sev;
+    if (activeSev.has(sev)) { activeSev.delete(sev); p.classList.remove('on'); }
+    else { activeSev.add(sev); p.classList.add('on'); }
+    applyFilters();
+  }));
+
+  // mode switch: grouped (compound boxes) <-> flat (clean flow, no boxes) — re-layouts
+  function setGrouped(on) {
+    cy.nodes().forEach(n => {
+      if (n.data('isGroup')) return;
+      const g = n.data('grp');
+      if (g) n.move({ parent: on ? g : null });
+    });
+    cy.nodes('[isGroup="yes"]').style('display', on ? 'element' : 'none');
+    cy.layout(LAYOUT).run();
+    cy.fit(undefined, 40);
+  }
+  document.getElementById('showBoxes').addEventListener('change', e => setGrouped(e.target.checked));
+
+  renderTables();
+  cy.fit(undefined, 40);
+})();
+</script>
+</body>
+</html>

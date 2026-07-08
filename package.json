@@ -1,0 +1,27 @@
+{
+  "name": "snag-cli",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "snag CLI monorepo — key-free tooling to ingest, view, and push Snag Maps (Happy Path → Failure Map). Apache-2.0.",
+  "type": "module",
+  "engines": {
+    "node": ">=26",
+    "pnpm": ">=11"
+  },
+  "packageManager": "pnpm@11.10.0",
+  "scripts": {
+    "build": "tsc --build",
+    "typecheck": "tsc --build && tsc --project tsconfig.test.json",
+    "lint": "eslint .",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.0.1",
+    "eslint": "^10.6.0",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.62.1",
+    "vitest": "^4.1.9"
+  }
+}

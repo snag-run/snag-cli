@@ -1,0 +1,51 @@
+{
+  "name": "@snag-run/engine",
+  "version": "0.2.5",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "description": "Snag Map generation core (GENERATE) — schema + engine.",
+  "license": "Apache-2.0",
+  "author": "David Taing",
+  "homepage": "https://github.com/snag-run/snag-cli/tree/main/packages/engine#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/snag-run/snag-cli.git",
+    "directory": "packages/engine"
+  },
+  "bugs": {
+    "url": "https://github.com/snag-run/snag-cli/issues"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "NOTICE",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc --build",
+    "typecheck": "tsc --build",
+    "test": "vitest run",
+    "prepack": "tsc --build"
+  },
+  "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.0",
+    "@ai-sdk/openai": "^4.0.0",
+    "@snag-run/core": "workspace:^",
+    "ai": "^7.0.2",
+    "zod": "^4.4.3"
+  }
+}

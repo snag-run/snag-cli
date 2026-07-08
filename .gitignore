@@ -1,0 +1,20 @@
+# Dependencies
+node_modules/
+
+# TypeScript build output + incremental info
+packages/*/dist/
+*.tsbuildinfo
+
+# Test coverage
+coverage/
+
+# Transient snag map handoff staging (skill emits here; `snag map ingest`
+# promotes into the committed .snag/maps/ timeline). Never committed.
+/.snag/tmp/
+
+# OS / editor cruft
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/

@@ -1,0 +1,60 @@
+{
+  "name": "@snag-run/renderer",
+  "version": "0.3.0",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "description": "Snag Map renderer (RENDER) — framework-agnostic Cytoscape viewer.",
+  "license": "Apache-2.0",
+  "author": "David Taing",
+  "homepage": "https://github.com/snag-run/snag-cli/tree/main/packages/renderer#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/snag-run/snag-cli.git",
+    "directory": "packages/renderer"
+  },
+  "bugs": {
+    "url": "https://github.com/snag-run/snag-cli/issues"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./mount": {
+      "types": "./dist/mount.d.ts",
+      "default": "./dist/mount.js"
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "NOTICE",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc --build",
+    "typecheck": "tsc --build",
+    "test": "vitest run",
+    "prepack": "tsc --build"
+  },
+  "dependencies": {
+    "@snag-run/core": "workspace:^",
+    "cytoscape": "^3.31.0",
+    "cytoscape-dagre": "4.0.0",
+    "dagre": "0.8.5",
+    "esbuild": "^0.28.1",
+    "escape-html": "^1.0.3"
+  },
+  "devDependencies": {
+    "@types/dagre": "^0.7.52",
+    "@types/escape-html": "^1.0.4",
+    "happy-dom": "^20.8.9"
+  }
+}

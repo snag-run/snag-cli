@@ -1,0 +1,546 @@
+{
+  "schema": "failure-map/v1",
+  "subject": {
+    "kind": "document",
+    "ref": "docs/prd/runner-protocol.md",
+    "title": "Runner Protocol v1"
+  },
+  "nodes": [
+    {
+      "id": "boot",
+      "type": "step",
+      "label": "Runner boots",
+      "group": "Boot & Identity"
+    },
+    {
+      "id": "join",
+      "type": "step",
+      "label": "join (boot token)",
+      "group": "Boot & Identity"
+    },
+    {
+      "id": "validate",
+      "type": "decision",
+      "label": "Validate boot token",
+      "group": "Boot & Identity"
+    },
+    {
+      "id": "session",
+      "type": "step",
+      "label": "Issue session token; verdict: continue",
+      "group": "Boot & Identity"
+    },
+    {
+      "id": "assign",
+      "type": "step",
+      "label": "job:assign (def, steps, env)",
+      "group": "Job assignment"
+    },
+    {
+      "id": "ack",
+      "type": "step",
+      "label": "job:ack (CP stamps ts)",
+      "group": "Job assignment"
+    },
+    {
+      "id": "started",
+      "type": "step",
+      "label": "job:started (assigned -> running)",
+      "group": "Job assignment"
+    },
+    {
+      "id": "chunks",
+      "type": "step",
+      "label": "log:chunk seq 1..N, acked",
+      "group": "Logging & seal"
+    },
+    {
+      "id": "finished",
+      "type": "step",
+      "label": "job:finished (after all acked)",
+      "group": "Logging & seal"
+    },
+    {
+      "id": "seal",
+      "type": "decision",
+      "label": "Seal: logs contiguous 1..N?",
+      "group": "Logging & seal"
+    },
+    {
+      "id": "success",
+      "type": "terminal",
+      "label": "Job success",
+      "group": "Logging & seal"
+    },
+    {
+      "id": "disconnect",
+      "type": "decision",
+      "label": "Channel disconnect -> rejoin (session token)",
+      "group": "Reconnection"
+    },
+    {
+      "id": "cancel",
+      "type": "decision",
+      "label": "job:cancel (user / pipeline / timeout)",
+      "group": "Cancellation"
+    },
+    {
+      "id": "rcontinue",
+      "type": "recovery",
+      "label": "verdict: continue (resume, re-send assign if unacked)",
+      "group": "Reconnection"
+    },
+    {
+      "id": "f_boot_reuse",
+      "type": "failure",
+      "class": "concurrency",
+      "label": "Boot token reused / leaked",
+      "group": "Boot & Identity",
+      "sourceRef": "Identity §Boot Token",
+      "silent": false,
+      "handled": true,
+      "reviewWouldMiss": false,
+      "trigger": "Same boot token presented twice.",
+      "manifestation": "Second join rejected -- boot token is single-use and burned at first join.",
+      "suggestedFix": "Already mitigated by single-use burn. Add a metric/alert on rejected reused tokens so abuse attempts are visible.",
+      "fixEffort": "trivial",
+      "scores": {
+        "severity": 3,
+        "frequency": 2,
+        "detection": 2
+      }
+    },
+    {
+      "id": "f_boot_ttl",
+      "type": "failure",
+      "class": "concurrency",
+      "label": "Boot-token TTL window too wide",
+      "group": "Boot & Identity",
+      "sourceRef": "Identity §Boot Token (TTL derivation)",
+      "silent": true,
+      "handled": false,
+      "reviewWouldMiss": true,
+      "trigger": "TTL is derived as 'boot timeout + one sweep interval'. If sweep interval is bumped for unrelated reasons, the token stays valid longer than intended.",
+      "manifestation": "A leaked-but-not-yet-burned token has a longer usable window. Nothing errors; the math still looks right in review.",
+      "suggestedFix": "Decouple the token TTL from the sweep interval — set TTL explicitly, and add a test asserting TTL never exceeds the max acceptable leak window.",
+      "fixEffort": "small",
+      "scores": {
+        "severity": 5,
+        "frequency": 2,
+        "detection": 5
+      }
+    },
+    {
+      "id": "f_boot_timeout",
+      "type": "failure",
+      "class": "server",
+      "label": "Boot timeout (~60s) -- never joins",
+      "group": "Boot & Identity",
+      "sourceRef": "Config §Boot timeout / Sweep interval",
+      "silent": false,
+      "handled": true,
+      "reviewWouldMiss": false,
+      "trigger": "Runner fails to join before boot timeout.",
+      "manifestation": "Token TTL (timeout + sweep) expires; sweep reaps it. Job fails to start.",
+      "suggestedFix": "Keep. Surface a distinct boot-timeout error to the operator and emit a metric so slow boots are visible.",
+      "fixEffort": "trivial",
+      "scores": {
+        "severity": 4,
+        "frequency": 3,
+        "detection": 2
+      }
+    },
+    {
+      "id": "f_max_boot",
+      "type": "failure",
+      "class": "server",
+      "label": "Max boot attempts (3) exceeded",
+      "group": "Boot & Identity",
+      "sourceRef": "Config §Max boot attempts",
+      "silent": false,
+      "handled": true,
+      "reviewWouldMiss": false,
+      "trigger": "Repeated boot failures.",
+      "manifestation": "Capped at 3 attempts, then gives up. Bounded retry.",
+      "suggestedFix": "Keep. Emit a metric when the attempt cap is hit so chronic boot failures surface instead of silently giving up.",
+      "fixEffort": "trivial",
+      "scores": {
+        "severity": 3,
+        "frequency": 2,
+        "detection": 2
+      }
+    },
+    {
+      "id": "f_version",
+      "type": "failure",
+      "class": "schema",
+      "label": "protocol_version mismatch",
+      "group": "Boot & Identity",
+      "sourceRef": "Versioning §Topic pattern",
+      "silent": false,
+      "handled": true,
+      "reviewWouldMiss": false,
+      "trigger": "Runner speaks a different protocol version than the channel topic (runner:v1:*).",
+      "manifestation": "Join reply echoes protocol_version -> fast, loud failure. New versions are separate channel modules.",
+      "suggestedFix": "Keep. Log both the runner and server protocol versions on mismatch for fast diagnosis.",
+      "fixEffort": "trivial",
+      "scores": {
+        "severity": 2,
+        "frequency": 2,
+        "detection": 1
+      }
+    },
+    {
+      "id": "f_dup_started",
+      "type": "failure",
+      "class": "concurrency",
+      "label": "Duplicate job:started not idempotent",
+      "group": "Job assignment",
+      "sourceRef": "Core §Idempotency invariant",
+      "silent": true,
+      "handled": false,
+      "reviewWouldMiss": true,
+      "trigger": "Reconnect re-sends job:assign; runner emits job:started again.",
+      "manifestation": "If the handler is not idempotent, the second job:started double-transitions Job state. The invariant says 'duplicates receive ack without error' -- easy to violate silently in a refactor.",
+      "suggestedFix": "Make the job:started handler idempotent — key the transition on (job_id, attempt) and ack duplicates without re-transitioning. Add a replay test.",
+      "fixEffort": "small",
+      "scores": {
+        "severity": 5,
+        "frequency": 3,
+        "detection": 5
+      }
+    },
+    {
+      "id": "f_reassign",
+      "type": "failure",
+      "class": "concurrency",
+      "label": "Re-sent job:assign -> double execution",
+      "group": "Job assignment",
+      "sourceRef": "Reconnection §continue (re-send if unacked)",
+      "silent": true,
+      "handled": false,
+      "reviewWouldMiss": true,
+      "trigger": "Runner acked, but CP never recorded the ack; on rejoin CP re-sends job:assign.",
+      "manifestation": "Runner may start the work twice. Looks like correct reconnection handling on paper.",
+      "suggestedFix": "Persist job:ack before acting on a re-sent job:assign, and dedupe assigns by job_id+revision so a re-send can't trigger a second execution.",
+      "fixEffort": "medium",
+      "scores": {
+        "severity": 4,
+        "frequency": 2,
+        "detection": 4
+      }
+    },
+    {
+      "id": "f_grace",
+      "type": "failure",
+      "class": "server",
+      "label": "Grace period (30s) expiry -> runner_lost",
+      "group": "Reconnection",
+      "sourceRef": "Reconnection §Grace period",
+      "silent": false,
+      "handled": true,
+      "reviewWouldMiss": false,
+      "trigger": "Runner does not rejoin within the grace period.",
+      "manifestation": "Job fails with reason runner_lost. Explicit, bounded, loud.",
+      "suggestedFix": "Keep. Emit runner_lost exactly once and alert on its rate.",
+      "fixEffort": "trivial",
+      "scores": {
+        "severity": 4,
+        "frequency": 3,
+        "detection": 1
+      }
+    },
+    {
+      "id": "f_blip_race",
+      "type": "failure",
+      "class": "concurrency",
+      "label": "Resumes work after Job already terminal",
+      "group": "Reconnection",
+      "sourceRef": "Reconnection §stop (terminal during blip)",
+      "silent": true,
+      "handled": false,
+      "reviewWouldMiss": true,
+      "trigger": "Job became terminal during the disconnect blip, but runner resumes before processing the 'stop' verdict.",
+      "manifestation": "Wasted/zombie execution against a finished Job. The race window is invisible in a line-by-line diff read.",
+      "suggestedFix": "On rejoin, process the stop verdict before resuming; gate any resume behind a fresh job-status check so terminal jobs can't be worked.",
+      "fixEffort": "medium",
+      "scores": {
+        "severity": 4,
+        "frequency": 2,
+        "detection": 5
+      }
+    },
+    {
+      "id": "f_seq_gap",
+      "type": "failure",
+      "class": "filesystem",
+      "label": "Lost chunk never resent -> seal fails 1..N",
+      "group": "Logging & seal",
+      "sourceRef": "Log Integrity §verified once, at seal time",
+      "silent": true,
+      "handled": false,
+      "reviewWouldMiss": true,
+      "trigger": "Runner dies before resending an unacked chunk held only in memory.",
+      "manifestation": "Gap is NOT detected on the hot path (liberal receiver). Only at seal time does contiguity fail -- far from the code that caused it.",
+      "suggestedFix": "Persist unacked chunks to durable storage (not just memory) so they survive a runner crash and can be resent; alarm on any seal-time gap.",
+      "fixEffort": "medium",
+      "scores": {
+        "severity": 4,
+        "frequency": 3,
+        "detection": 4
+      }
+    },
+    {
+      "id": "f_dup_chunk",
+      "type": "failure",
+      "class": "filesystem",
+      "label": "Chunk-name collision -> log corruption",
+      "group": "Logging & seal",
+      "sourceRef": "Log Integrity §duplicate detection via chunk naming",
+      "silent": true,
+      "handled": false,
+      "reviewWouldMiss": true,
+      "trigger": "At-least-once delivery resends chunks; dedup relies on seq-numbered naming.",
+      "manifestation": "If naming is not strictly keyed on seq, a resend overwrites a different chunk. Silent until someone reads the logs.",
+      "suggestedFix": "Key chunk storage strictly on sequence number so resends are idempotent; reject writes that would overwrite a different payload at the same seq.",
+      "fixEffort": "small",
+      "scores": {
+        "severity": 3,
+        "frequency": 2,
+        "detection": 4
+      }
+    },
+    {
+      "id": "f_late_surface",
+      "type": "failure",
+      "class": "observability",
+      "label": "Integrity checked only at seal, not on stream",
+      "group": "Logging & seal",
+      "sourceRef": "Log Integrity §no backpressure on hot path",
+      "silent": false,
+      "handled": true,
+      "reviewWouldMiss": false,
+      "trigger": "Design tradeoff: no backpressure / validation on the hot path.",
+      "manifestation": "Intentional -- keeps streaming fast, defers integrity to seal. Documented, accepted cost.",
+      "suggestedFix": "Accepted tradeoff. Document it and add a seal-time integrity metric so deferred failures remain observable.",
+      "fixEffort": "trivial",
+      "scores": {
+        "severity": 2,
+        "frequency": 2,
+        "detection": 2
+      }
+    },
+    {
+      "id": "f_kill_flush",
+      "type": "failure",
+      "class": "filesystem",
+      "label": "SIGKILL before flush -> lost final logs",
+      "group": "Cancellation",
+      "sourceRef": "Cancellation §SIGTERM -> SIGKILL -> flush -> exit",
+      "silent": true,
+      "handled": false,
+      "reviewWouldMiss": true,
+      "trigger": "SIGKILL fires 'one beat' after SIGTERM; flush of unacked chunks has not completed.",
+      "manifestation": "Last log chunks never leave the runner. Exit looks clean; the loss is invisible unless you diff expected vs sealed logs.",
+      "suggestedFix": "Flush unacked chunks before SIGKILL, or hold SIGKILL until the flush completes, bounded by the cancel-drain deadline.",
+      "fixEffort": "small",
+      "scores": {
+        "severity": 4,
+        "frequency": 3,
+        "detection": 4
+      }
+    },
+    {
+      "id": "f_orphan",
+      "type": "failure",
+      "class": "server",
+      "label": "Process group not fully killed -> orphans",
+      "group": "Cancellation",
+      "sourceRef": "Cancellation §SIGKILL process group",
+      "silent": true,
+      "handled": false,
+      "reviewWouldMiss": true,
+      "trigger": "Child escapes the process group (new session / double-fork) before SIGKILL.",
+      "manifestation": "Orphaned work keeps running / holding resources after cancel. No error is reported.",
+      "suggestedFix": "Launch the child in its own process group and SIGKILL the entire group; add a post-cancel reap check that asserts no survivors.",
+      "fixEffort": "medium",
+      "scores": {
+        "severity": 4,
+        "frequency": 2,
+        "detection": 4
+      }
+    },
+    {
+      "id": "f_drain",
+      "type": "failure",
+      "class": "server",
+      "label": "Cancel-drain deadline (10s) -> force destroy",
+      "group": "Cancellation",
+      "sourceRef": "Cancellation §cancel-drain deadline",
+      "silent": false,
+      "handled": true,
+      "reviewWouldMiss": false,
+      "trigger": "Runner does not exit within the cancel-drain deadline.",
+      "manifestation": "CP force-destroys the runner. Bounded, intentional backstop. No ack is expected on cancel.",
+      "suggestedFix": "Keep. Emit a metric when the cancel-drain deadline forces destruction so forced kills are visible.",
+      "fixEffort": "trivial",
+      "scores": {
+        "severity": 3,
+        "frequency": 2,
+        "detection": 2
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "boot",
+      "to": "join",
+      "type": "happy"
+    },
+    {
+      "from": "join",
+      "to": "validate",
+      "type": "happy"
+    },
+    {
+      "from": "validate",
+      "to": "session",
+      "type": "happy",
+      "condition": "ok"
+    },
+    {
+      "from": "session",
+      "to": "assign",
+      "type": "happy"
+    },
+    {
+      "from": "assign",
+      "to": "ack",
+      "type": "happy"
+    },
+    {
+      "from": "ack",
+      "to": "started",
+      "type": "happy"
+    },
+    {
+      "from": "started",
+      "to": "chunks",
+      "type": "happy"
+    },
+    {
+      "from": "chunks",
+      "to": "finished",
+      "type": "happy"
+    },
+    {
+      "from": "finished",
+      "to": "seal",
+      "type": "happy"
+    },
+    {
+      "from": "seal",
+      "to": "success",
+      "type": "happy",
+      "condition": "contiguous"
+    },
+    {
+      "from": "chunks",
+      "to": "disconnect",
+      "type": "branch"
+    },
+    {
+      "from": "chunks",
+      "to": "cancel",
+      "type": "branch"
+    },
+    {
+      "from": "disconnect",
+      "to": "rcontinue",
+      "type": "recovery",
+      "condition": "continue"
+    },
+    {
+      "from": "rcontinue",
+      "to": "chunks",
+      "type": "recovery",
+      "condition": "resume"
+    },
+    {
+      "from": "validate",
+      "to": "f_boot_reuse",
+      "type": "failure"
+    },
+    {
+      "from": "validate",
+      "to": "f_boot_ttl",
+      "type": "failure"
+    },
+    {
+      "from": "validate",
+      "to": "f_boot_timeout",
+      "type": "failure"
+    },
+    {
+      "from": "validate",
+      "to": "f_max_boot",
+      "type": "failure"
+    },
+    {
+      "from": "join",
+      "to": "f_version",
+      "type": "failure"
+    },
+    {
+      "from": "started",
+      "to": "f_dup_started",
+      "type": "failure"
+    },
+    {
+      "from": "assign",
+      "to": "f_reassign",
+      "type": "failure"
+    },
+    {
+      "from": "disconnect",
+      "to": "f_grace",
+      "type": "failure",
+      "condition": "stop"
+    },
+    {
+      "from": "disconnect",
+      "to": "f_blip_race",
+      "type": "failure"
+    },
+    {
+      "from": "chunks",
+      "to": "f_seq_gap",
+      "type": "failure"
+    },
+    {
+      "from": "chunks",
+      "to": "f_dup_chunk",
+      "type": "failure"
+    },
+    {
+      "from": "chunks",
+      "to": "f_late_surface",
+      "type": "failure"
+    },
+    {
+      "from": "cancel",
+      "to": "f_kill_flush",
+      "type": "failure"
+    },
+    {
+      "from": "cancel",
+      "to": "f_orphan",
+      "type": "failure"
+    },
+    {
+      "from": "cancel",
+      "to": "f_drain",
+      "type": "failure"
+    }
+  ]
+}

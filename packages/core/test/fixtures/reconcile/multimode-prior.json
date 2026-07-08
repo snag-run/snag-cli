@@ -1,0 +1,57 @@
+{
+  "schema": "failure-map/v1",
+  "subject": { "kind": "document", "ref": "multimode-source.md", "title": "CLI v1" },
+  "meta": {
+    "engineVersion": "0.0.0-fixture",
+    "generatedAt": "2026-06-30T00:00:00.000Z",
+    "adapter": "openai",
+    "model": "gpt-5.4-mini",
+    "promptVersion": "fixture",
+    "tokenUsage": { "input": 0, "output": 0, "total": 0 }
+  },
+  "nodes": [
+    {
+      "id": "prior_gen_schema",
+      "type": "failure",
+      "label": "Schema rejects a valid generation",
+      "class": "validation",
+      "silent": false,
+      "handled": false,
+      "reviewWouldMiss": true,
+      "trigger": "Model emits an unexpected extra field",
+      "manifestation": "The whole map is rejected at parse",
+      "suggestedFix": "Strip unknown keys instead of failing",
+      "sourceRef": "Generation: structured output schema",
+      "scores": { "severity": 4, "frequency": 3, "detection": 2 }
+    },
+    {
+      "id": "prior_gen_timeout",
+      "type": "failure",
+      "label": "Generation times out on a large subject",
+      "class": "resource",
+      "silent": false,
+      "handled": true,
+      "reviewWouldMiss": false,
+      "trigger": "The LLM call exceeds the request deadline",
+      "manifestation": "No map is produced and the run errors",
+      "suggestedFix": "Stream the response and extend the deadline",
+      "sourceRef": "Generation: structured output latency",
+      "scores": { "severity": 3, "frequency": 2, "detection": 3 }
+    },
+    {
+      "id": "prior_persist",
+      "type": "failure",
+      "label": "Reconciled map is written with a partial flush",
+      "class": "io",
+      "silent": true,
+      "handled": false,
+      "reviewWouldMiss": true,
+      "trigger": "The process is killed mid-write",
+      "manifestation": "The committed map file is truncated",
+      "suggestedFix": "Write to a temp file then atomically rename",
+      "sourceRef": "Persistence",
+      "scores": { "severity": 4, "frequency": 1, "detection": 4 }
+    }
+  ],
+  "edges": []
+}

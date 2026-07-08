@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<!--
+  PROTOTYPE — throwaway. Source panel for `snag view` (issue #141).
+  Question: what should the source panel look like / how should it interact?
+  Three structurally-different variants, switchable via ?variant= and a floating
+  bottom bar (← → / arrow keys). Mock data only — no real map, no server, no fetch.
+  Open this file directly in a browser, or `npx -y serve packages/renderer/prototype`.
+  Verdict to capture in issue #141, then fold the winner into @snag-run/renderer and DELETE this.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>PROTOTYPE — source panel variants</title>
+<style>
+  :root {
+    --bg:#0d1117; --panel:#161b22; --border:#30363d; --fg:#e6edf3; --dim:#8b949e;
+    --blue:#58a6ff; --red:#f85149; --amber:#d29922; --hl:#2d4a16; --hlborder:#3fb950;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg);
+    font:14px/1.55 ui-sans-serif,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  header.chrome { display:flex; align-items:center; gap:16px; padding:10px 16px;
+    border-bottom:1px solid var(--border); background:var(--panel); flex-wrap:wrap; }
+  header.chrome h1 { font-size:14px; margin:0; color:var(--dim); font-weight:600; }
+  header.chrome h1 b { color:var(--fg); }
+  .toggle { display:inline-flex; border:1px solid var(--border); border-radius:6px; overflow:hidden; }
+  .toggle button { background:transparent; color:var(--dim); border:0; padding:5px 10px;
+    font:inherit; font-size:12px; cursor:pointer; }
+  .toggle button.on { background:var(--blue); color:#0d1117; font-weight:600; }
+  .changed-flag { margin-left:auto; font-size:12px; color:var(--amber); display:flex; align-items:center; gap:6px; }
+  main { height:calc(100vh - 53px); overflow:hidden; position:relative; }
+
+  /* ---- shared map rendering ---- */
+  .map { padding:20px; overflow:auto; height:100%; }
+  .happy { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:22px; }
+  .step { background:#1f6feb22; border:1px solid #1f6feb55; color:#79c0ff;
+    border-radius:20px; padding:6px 12px; font-size:12px; white-space:nowrap; }
+  .arrow { color:var(--dim); }
+  .fail-grid { display:flex; flex-direction:column; gap:10px; max-width:760px; }
+  .node { background:var(--panel); border:1px solid var(--border); border-left:3px solid var(--red);
+    border-radius:8px; padding:10px 12px; cursor:pointer; transition:border-color .12s, background .12s; }
+  .node:hover { border-color:var(--red); }
+  .node.sel { border-color:var(--red); background:#f8514915; box-shadow:0 0 0 1px var(--red); }
+  .node .t { font-weight:600; }
+  .node .meta { color:var(--dim); font-size:12px; margin-top:3px; font-family:var(--mono); }
+  .node .rpn { float:right; color:var(--amber); font-size:12px; font-family:var(--mono); }
+
+  /* ---- shared source rendering ---- */
+  .src-head { display:flex; align-items:center; gap:8px; padding:8px 12px;
+    border-bottom:1px solid var(--border); font-family:var(--mono); font-size:12px; color:var(--dim); }
+  .src-head .path { color:var(--fg); }
+  .src-head .sha { margin-left:auto; }
+  .src-banner { background:#d2992218; color:var(--amber); border-bottom:1px solid #d2992255;
+    padding:6px 12px; font-size:12px; }
+  pre.code { margin:0; padding:8px 0; overflow:auto; font-family:var(--mono); font-size:12.5px; line-height:1.5; }
+  pre.code .ln { display:block; padding:0 12px 0 0; white-space:pre; }
+  pre.code .ln .n { display:inline-block; width:42px; text-align:right; margin-right:14px;
+    color:#484f58; user-select:none; }
+  pre.code .ln.hot { background:var(--hl); border-left:3px solid var(--hlborder); margin-left:-3px; padding-left:0; }
+  .empty-src { color:var(--dim); padding:24px; font-size:13px; }
+
+  /* ---- A: side-by-side split ---- */
+  .va { display:grid; grid-template-columns:1fr 1fr; height:100%; }
+  .va .map { border-right:1px solid var(--border); }
+  .va .source { display:flex; flex-direction:column; height:100%; background:var(--bg); }
+  .va pre.code { flex:1; }
+
+  /* ---- B: slide-over drawer ---- */
+  .vb { height:100%; }
+  .vb .drawer { position:absolute; top:53px; right:0; bottom:0; width:46%;
+    background:var(--panel); border-left:1px solid var(--border); display:flex; flex-direction:column;
+    transform:translateX(100%); transition:transform .18s ease; box-shadow:-12px 0 32px #0008; }
+  .vb .drawer.open { transform:translateX(0); }
+  .vb .drawer .close { position:absolute; top:6px; right:8px; background:transparent; border:0;
+    color:var(--dim); font-size:18px; cursor:pointer; z-index:2; }
+  .vb .drawer pre.code { flex:1; }
+
+  /* ---- C: inline-under-node ---- */
+  .vc .inline-src { margin:8px 0 14px; border:1px solid var(--hlborder); border-radius:8px;
+    overflow:hidden; background:var(--bg); animation:grow .16s ease; }
+  @keyframes grow { from { opacity:0; transform:translateY(-4px); } to { opacity:1; transform:none; } }
+  .vc pre.code { max-height:240px; }
+
+  /* ---- floating switcher ---- */
+  .switcher { position:fixed; left:50%; bottom:20px; transform:translateX(-50%);
+    display:flex; align-items:center; gap:4px; background:#1c2128; border:1px solid #444c56;
+    border-radius:24px; padding:5px 6px; box-shadow:0 6px 24px #000a; z-index:50; }
+  .switcher button { background:transparent; border:0; color:var(--fg); font-size:16px;
+    width:30px; height:30px; border-radius:50%; cursor:pointer; }
+  .switcher button:hover { background:#30363d; }
+  .switcher .lbl { font-size:12px; padding:0 10px; min-width:170px; text-align:center; color:var(--fg); }
+  .switcher .lbl b { color:var(--blue); }
+</style>
+</head>
+<body>
+<header class="chrome">
+  <h1>Snag Map <b>source panel</b> — prototype</h1>
+  <span style="color:var(--dim);font-size:12px;">subject:</span>
+  <span class="toggle" id="subjToggle">
+    <button data-subj="code">Code subject</button>
+    <button data-subj="doc">Doc subject</button>
+  </span>
+  <span class="toggle" id="changedToggle">
+    <button data-changed="0">source fresh</button>
+    <button data-changed="1">source changed</button>
+  </span>
+  <span class="changed-flag" id="changedFlag" hidden>⚠ source changed since this map was generated</span>
+</header>
+
+<main id="stage"></main>
+
+<div class="switcher">
+  <button id="prev" aria-label="previous variant">‹</button>
+  <span class="lbl" id="vlabel"></span>
+  <button id="next" aria-label="next variant">›</button>
+</div>
+
+<script>
+// ----------------------------- mock data -----------------------------
+const MAPS = {
+  code: {
+    subject: { kind:'module', ref:'packages/engine/src/generate.ts', title:'generate.ts', sourceSha:'a1b2c3d' },
+    happy: ['readFile(docPath)', 'deriveSubject()', 'agentic gather loop', 'validate + emit map'],
+    failures: [
+      { id:'f1', t:'subject.ref absolutized → committed map unportable across machines', line:27, rpn:36 },
+      { id:'f2', t:'optional fields (sourceRef/fixEffort) emitted as absent, not omitted', line:14, rpn:24 },
+      { id:'f3', t:'sourceSha only stamped when provided — silent provenance gap', line:33, rpn:20 },
+    ],
+  },
+  doc: {
+    subject: { kind:'spec', ref:'docs/prd/cli-v1.md', title:'cli-v1.md', sourceSha:'9f8e7d6' },
+    happy: ['intake spec', 'GENERATE', 'persist .snag/maps', 'snag view'],
+    failures: [
+      { id:'d1', t:'verdict carry-vs-reset left ambiguous on regenerate', line:21, rpn:30 },
+      { id:'d2', t:'blind cross-model comparison undermined if filename leaks model', line:9, rpn:18 },
+    ],
+  },
+};
+const SOURCE = {
+  'packages/engine/src/generate.ts': `export async function generate(
+  docPath: string,
+  opts: GenerateOptions = {},
+): Promise<FailureMap> {
+  const content = await readFile(docPath, "utf8");
+
+  // Derive the subject envelope (kind / ref / title) from the path + content.
+  // The ref MUST stay working-dir-relative so committed maps stay portable.
+  const subject = opts.sourceSha
+    ? { ...deriveSubject({ path: docPath, content }), sourceSha: opts.sourceSha }
+    : deriveSubject({ path: docPath, content });
+
+  // Zod emits optional fields (sourceRef, condition, fixEffort) as present-but-
+  // absent; strip them so the committed JSON omits rather than nulls them.
+  const nodes = rawNodes.map(stripAbsentOptionals);
+
+  const doc: FailureMap = {
+    schema: "failure-map/v1",
+    subject: {
+      kind: subject.kind,
+      ref: subject.ref,         // <-- relative, not resolve()'d
+      title: subject.title,
+      ...(subject.sourceSha ? { sourceSha: subject.sourceSha } : {}),
+    },
+    meta: { generatedAt: nowIso(), adapter, model },
+    happyPath,
+    nodes,
+  };
+
+  // sourceSha rides opts; when the caller can't hash the bytes it is simply
+  // omitted — the map still validates, but provenance/staleness can't be checked.
+  return validate(doc);
+}`,
+  'docs/prd/cli-v1.md': `# snag CLI v1 — PRD
+
+## Subject & intake
+A spec/PRD doc (.md/.txt) is the v1-primary intake. The doc path mirrors to a
+committed snapshot under \`.snag/maps/<mirrored>/<generatedAt>.json\`.
+
+## Blind cross-model comparison
+adapter/model live in \`meta\`, never the filename — a filename must not bias a
+blind read of two snapshots from different providers.
+
+## Snapshots are a per-source timeline
+Each run is its own timestamped snapshot; repeated runs of the same doc coexist,
+enabling before/after and cross-model diffing over git history.
+
+## Regeneration & verdicts
+Regeneration is fresh-start (not warm-start). Open question carried forward:
+on regenerate, do human confirm/reject verdicts CARRY or RESET? v1 currently
+defaults to RESET — but incremental review (future) needs them to carry, so the
+fork is recorded, not resolved here.
+
+## Viewer
+\`snag view\` serves the committed maps read-only on a local port; it never
+writes back (the verdict write-back loop is a separate, later step).`,
+};
+
+// ----------------------------- state -----------------------------
+const VARIANTS = [
+  { key:'A', name:'Side-by-side split' },
+  { key:'B', name:'Slide-over drawer' },
+  { key:'C', name:'Inline-under-node' },
+];
+const params = new URLSearchParams(location.search);
+const state = {
+  variant: (params.get('variant') || 'A').toUpperCase(),
+  subj: params.get('subj') === 'doc' ? 'doc' : 'code',
+  changed: params.get('changed') === '1',
+  sel: null,
+};
+if (!VARIANTS.some(v => v.key === state.variant)) state.variant = 'A';
+
+// ----------------------------- helpers -----------------------------
+const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+
+function syncUrl() {
+  const p = new URLSearchParams();
+  p.set('variant', state.variant);
+  p.set('subj', state.subj);
+  if (state.changed) p.set('changed', '1');
+  history.replaceState(null, '', '?' + p.toString());
+}
+
+function codeBlock(ref, hotLine) {
+  const lines = (SOURCE[ref] || '').split('\n');
+  const rows = lines.map((ln, i) => {
+    const n = i + 1;
+    const hot = n === hotLine ? ' hot' : '';
+    return `<span class="ln${hot}"><span class="n">${n}</span>${esc(ln)}</span>`;
+  }).join('');
+  return `<pre class="code">${rows}</pre>`;
+}
+
+function srcHead(map) {
+  const s = map.subject;
+  return `<div class="src-head"><span class="path">${esc(s.ref)}</span>
+    <span class="sha">sha ${s.sourceSha}</span></div>` +
+    (state.changed ? `<div class="src-banner">⚠ source changed since map generated — showing CURRENT file (sha ${s.sourceSha} → e4f5a6b)</div>` : '');
+}
+
+function mapMarkup(map) {
+  const happy = map.happy.map(h => `<span class="step">${esc(h)}</span>`)
+    .join('<span class="arrow">→</span>');
+  return `<div class="happy">${happy}</div>`;
+}
+
+function nodeMarkup(map, n, withInlineSrc) {
+  const sel = state.sel === n.id ? ' sel' : '';
+  let inline = '';
+  if (withInlineSrc && state.sel === n.id) {
+    inline = `<div class="inline-src">${srcHead(map)}${codeBlock(map.subject.ref, n.line)}</div>`;
+  }
+  return `<div class="node${sel}" data-id="${n.id}" data-line="${n.line}">
+      <span class="rpn">RPN ${n.rpn}</span>
+      <div class="t">${esc(n.t)}</div>
+      <div class="meta">sourceRef ${esc(map.subject.ref)}:${n.line}</div>
+    </div>${inline}`;
+}
+
+// ----------------------------- variant renderers -----------------------------
+function renderA(map) {
+  const selNode = map.failures.find(f => f.id === state.sel);
+  const source = selNode
+    ? srcHead(map) + codeBlock(map.subject.ref, selNode.line)
+    : `<div class="empty-src">Select a failure node to see the source it's grounded in.<br><br>
+       For a doc subject this panel shows the source document; for code it jumps to the cited <code>path:line</code>.</div>`;
+  return `<div class="va">
+    <div class="map">${mapMarkup(map)}<div class="fail-grid">
+      ${map.failures.map(n => nodeMarkup(map, n, false)).join('')}
+    </div></div>
+    <div class="source">${source}</div>
+  </div>`;
+}
+
+function renderB(map) {
+  const selNode = map.failures.find(f => f.id === state.sel);
+  const open = selNode ? ' open' : '';
+  const drawer = `<div class="drawer${open}">
+    <button class="close" id="drawerClose">×</button>
+    ${selNode ? srcHead(map) + codeBlock(map.subject.ref, selNode.line) : ''}
+  </div>`;
+  return `<div class="vb">
+    <div class="map">${mapMarkup(map)}<div class="fail-grid">
+      ${map.failures.map(n => nodeMarkup(map, n, false)).join('')}
+    </div></div>
+    ${drawer}
+  </div>`;
+}
+
+function renderC(map) {
+  return `<div class="vc"><div class="map">${mapMarkup(map)}<div class="fail-grid">
+      ${map.failures.map(n => nodeMarkup(map, n, true)).join('')}
+    </div></div></div>`;
+}
+
+const RENDER = { A: renderA, B: renderB, C: renderC };
+
+// ----------------------------- mount -----------------------------
+function render() {
+  const map = MAPS[state.subj];
+  document.getElementById('stage').innerHTML = RENDER[state.variant](map);
+
+  // chrome toggles
+  document.querySelectorAll('#subjToggle button').forEach(b =>
+    b.classList.toggle('on', b.dataset.subj === state.subj));
+  document.querySelectorAll('#changedToggle button').forEach(b =>
+    b.classList.toggle('on', (b.dataset.changed === '1') === state.changed));
+  document.getElementById('changedFlag').hidden = !state.changed;
+
+  // switcher label
+  const v = VARIANTS.find(x => x.key === state.variant);
+  document.getElementById('vlabel').innerHTML = `<b>${v.key}</b> — ${v.name}`;
+
+  // node selection
+  document.querySelectorAll('.node').forEach(el => el.addEventListener('click', () => {
+    state.sel = state.sel === el.dataset.id ? null : el.dataset.id;
+    render();
+  }));
+  const close = document.getElementById('drawerClose');
+  if (close) close.addEventListener('click', () => { state.sel = null; render(); });
+
+  syncUrl();
+}
+
+function cycle(delta) {
+  const i = VARIANTS.findIndex(v => v.key === state.variant);
+  state.variant = VARIANTS[(i + delta + VARIANTS.length) % VARIANTS.length].key;
+  render();
+}
+
+document.getElementById('prev').addEventListener('click', () => cycle(-1));
+document.getElementById('next').addEventListener('click', () => cycle(1));
+document.querySelectorAll('#subjToggle button').forEach(b =>
+  b.addEventListener('click', () => { state.subj = b.dataset.subj; state.sel = null; render(); }));
+document.querySelectorAll('#changedToggle button').forEach(b =>
+  b.addEventListener('click', () => { state.changed = b.dataset.changed === '1'; render(); }));
+window.addEventListener('keydown', e => {
+  const t = e.target;
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+  if (e.key === 'ArrowLeft') cycle(-1);
+  if (e.key === 'ArrowRight') cycle(1);
+});
+
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,46 @@
+{
+  "name": "@snag-run/core",
+  "version": "0.3.0",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "description": "Snag Map deterministic core — failure-map/v1 schema + severity/anchor/lint/reconcile. Browser-safe (zod only).",
+  "license": "Apache-2.0",
+  "author": "David Taing",
+  "homepage": "https://github.com/snag-run/snag-cli/tree/main/packages/core#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/snag-run/snag-cli.git",
+    "directory": "packages/core"
+  },
+  "bugs": {
+    "url": "https://github.com/snag-run/snag-cli/issues"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "NOTICE",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc --build",
+    "typecheck": "tsc --build",
+    "test": "vitest run",
+    "prepack": "tsc --build"
+  },
+  "dependencies": {
+    "zod": "^4.4.3"
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "schema": "failure-map/v1",
+  "subject": { "kind": "document", "ref": "doc-source.md", "title": "CLI v1" },
+  "meta": {
+    "engineVersion": "0.0.0-fixture",
+    "generatedAt": "2026-06-30T01:00:00.000Z",
+    "adapter": "openai",
+    "model": "gpt-5.4-mini",
+    "promptVersion": "fixture",
+    "tokenUsage": { "input": 0, "output": 0, "total": 0 }
+  },
+  "nodes": [
+    {
+      "id": "prop_gen",
+      "type": "failure",
+      "label": "Strict mode rejects the node union",
+      "class": "schema",
+      "silent": false,
+      "handled": false,
+      "reviewWouldMiss": true,
+      "trigger": "Strict structured output forbids oneOf",
+      "manifestation": "Generation fails outright before any node lands",
+      "suggestedFix": "Flatten the union for strict gateways",
+      "sourceRef": "§Generation — strict structured output",
+      "scores": { "severity": 4, "frequency": 2, "detection": 2 }
+    },
+    {
+      "id": "prop_intake",
+      "type": "failure",
+      "label": "Huge input blows the memory budget",
+      "class": "capacity",
+      "silent": false,
+      "handled": true,
+      "reviewWouldMiss": false,
+      "trigger": "An enormous artifact is passed in",
+      "manifestation": "The CLI is OOM-killed during read",
+      "suggestedFix": "Reject inputs above a byte ceiling",
+      "sourceRef": "Intake guards: oversize document",
+      "scores": { "severity": 3, "frequency": 2, "detection": 3 }
+    },
+    {
+      "id": "prop_persist",
+      "type": "failure",
+      "label": "Map write is not atomic",
+      "class": "io",
+      "silent": true,
+      "handled": false,
+      "reviewWouldMiss": true,
+      "trigger": "Process is killed mid-write",
+      "manifestation": "A truncated map file is left on disk",
+      "suggestedFix": "Write to a temp file then rename",
+      "sourceRef": "Persistence",
+      "scores": { "severity": 3, "frequency": 1, "detection": 4 }
+    }
+  ],
+  "edges": []
+}

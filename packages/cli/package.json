@@ -1,0 +1,62 @@
+{
+  "name": "@snag-run/cli",
+  "version": "0.3.0",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "description": "snag CLI — ingest, view, and push Snag Maps (Happy Path → Failure Map); key-free, offline, no LLM.",
+  "license": "Apache-2.0",
+  "author": "David Taing",
+  "homepage": "https://github.com/snag-run/snag-cli/tree/main/packages/cli#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/snag-run/snag-cli.git",
+    "directory": "packages/cli"
+  },
+  "bugs": {
+    "url": "https://github.com/snag-run/snag-cli/issues"
+  },
+  "keywords": [
+    "snag",
+    "fmea",
+    "failure-map",
+    "code-review",
+    "prd",
+    "cli"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "bin": {
+    "snag": "./dist/bin.js"
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "NOTICE",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc --build",
+    "typecheck": "tsc --build",
+    "test": "vitest run",
+    "prepack": "tsc --build"
+  },
+  "dependencies": {
+    "@snag-run/core": "workspace:^",
+    "@snag-run/renderer": "workspace:^",
+    "escape-html": "^1.0.3"
+  },
+  "devDependencies": {
+    "@types/escape-html": "^1.0.4"
+  }
+}

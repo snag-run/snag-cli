@@ -1,0 +1,43 @@
+{
+  "schema": "failure-map/v1",
+  "subject": { "kind": "module", "ref": "code-source.ts", "title": "code-source.ts" },
+  "meta": {
+    "engineVersion": "0.0.0-fixture",
+    "generatedAt": "2026-06-30T01:00:00.000Z",
+    "adapter": "anthropic",
+    "model": "claude-opus-4-8",
+    "promptVersion": "fixture",
+    "tokenUsage": { "input": 0, "output": 0, "total": 0 }
+  },
+  "nodes": [
+    {
+      "id": "prop_gather",
+      "type": "failure",
+      "label": "gather silently truncates on the step ceiling",
+      "class": "liveness",
+      "silent": true,
+      "handled": false,
+      "reviewWouldMiss": true,
+      "trigger": "The agentic loop reaches its hard cap",
+      "manifestation": "A partial map looks authoritative",
+      "suggestedFix": "Stamp gatherStoppedAtCap and surface it",
+      "sourceRef": "code-source.ts:5",
+      "scores": { "severity": 4, "frequency": 2, "detection": 5 }
+    },
+    {
+      "id": "prop_persist",
+      "type": "failure",
+      "label": "persist reports success on a partial write",
+      "class": "io",
+      "silent": true,
+      "handled": false,
+      "reviewWouldMiss": true,
+      "trigger": "Disk fills mid-write",
+      "manifestation": "persist returns true despite a short write",
+      "suggestedFix": "Verify bytes written before returning",
+      "sourceRef": "code-source.ts:12",
+      "scores": { "severity": 4, "frequency": 1, "detection": 4 }
+    }
+  ],
+  "edges": []
+}

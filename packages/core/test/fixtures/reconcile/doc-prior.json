@@ -1,0 +1,57 @@
+{
+  "schema": "failure-map/v1",
+  "subject": { "kind": "document", "ref": "doc-source.md", "title": "CLI v1" },
+  "meta": {
+    "engineVersion": "0.0.0-fixture",
+    "generatedAt": "2026-06-30T00:00:00.000Z",
+    "adapter": "openai",
+    "model": "gpt-5.4-mini",
+    "promptVersion": "fixture",
+    "tokenUsage": { "input": 0, "output": 0, "total": 0 }
+  },
+  "nodes": [
+    {
+      "id": "prior_gen",
+      "type": "failure",
+      "label": "Schema rejects a valid generation",
+      "class": "validation",
+      "silent": false,
+      "handled": false,
+      "reviewWouldMiss": true,
+      "trigger": "Model emits an unexpected extra field",
+      "manifestation": "The whole map is rejected at parse",
+      "suggestedFix": "Strip unknown keys instead of failing",
+      "sourceRef": "Generation: structured output schema",
+      "scores": { "severity": 4, "frequency": 3, "detection": 2 }
+    },
+    {
+      "id": "prior_intake",
+      "type": "failure",
+      "label": "Oversize document exhausts memory",
+      "class": "resource",
+      "silent": false,
+      "handled": true,
+      "reviewWouldMiss": false,
+      "trigger": "User points the CLI at a very large file",
+      "manifestation": "The process runs out of memory",
+      "suggestedFix": "Cap input bytes before reading",
+      "sourceRef": "Intake guards",
+      "scores": { "severity": 3, "frequency": 2, "detection": 3 }
+    },
+    {
+      "id": "prior_render",
+      "type": "failure",
+      "label": "Renderer crashes on a cyclic graph",
+      "class": "logic",
+      "silent": false,
+      "handled": false,
+      "reviewWouldMiss": true,
+      "trigger": "The map contains a cycle",
+      "manifestation": "Cytoscape throws and nothing renders",
+      "suggestedFix": "Detect and break cycles before layout",
+      "sourceRef": "Rendering",
+      "scores": { "severity": 2, "frequency": 2, "detection": 4 }
+    }
+  ],
+  "edges": []
+}

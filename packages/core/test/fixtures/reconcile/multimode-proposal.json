@@ -1,0 +1,57 @@
+{
+  "schema": "failure-map/v1",
+  "subject": { "kind": "document", "ref": "multimode-source.md", "title": "CLI v1" },
+  "meta": {
+    "engineVersion": "0.0.0-fixture",
+    "generatedAt": "2026-06-30T01:00:00.000Z",
+    "adapter": "openai",
+    "model": "gpt-5.4-mini",
+    "promptVersion": "fixture",
+    "tokenUsage": { "input": 0, "output": 0, "total": 0 }
+  },
+  "nodes": [
+    {
+      "id": "prop_gen_a",
+      "type": "failure",
+      "label": "Extra model field fails strict parsing",
+      "class": "validation",
+      "silent": false,
+      "handled": false,
+      "reviewWouldMiss": true,
+      "trigger": "An unexpected key appears in the structured output",
+      "manifestation": "Parsing rejects the entire response",
+      "suggestedFix": "Ignore unknown keys at parse time",
+      "sourceRef": "Generation: schema validation of structured output",
+      "scores": { "severity": 4, "frequency": 3, "detection": 2 }
+    },
+    {
+      "id": "prop_gen_b",
+      "type": "failure",
+      "label": "Long generation exceeds the deadline",
+      "class": "resource",
+      "silent": false,
+      "handled": true,
+      "reviewWouldMiss": false,
+      "trigger": "A large subject makes the LLM call slow",
+      "manifestation": "The run aborts before a map is returned",
+      "suggestedFix": "Stream tokens and raise the timeout",
+      "sourceRef": "Generation: structured output request timeout",
+      "scores": { "severity": 3, "frequency": 2, "detection": 3 }
+    },
+    {
+      "id": "prop_persist",
+      "type": "failure",
+      "label": "Crash mid-write truncates the committed map",
+      "class": "io",
+      "silent": true,
+      "handled": false,
+      "reviewWouldMiss": true,
+      "trigger": "The writer is interrupted before flush completes",
+      "manifestation": "The persisted map file is left partial",
+      "suggestedFix": "Use a temp-file write plus atomic rename",
+      "sourceRef": "Persistence",
+      "scores": { "severity": 4, "frequency": 1, "detection": 4 }
+    }
+  ],
+  "edges": []
+}
