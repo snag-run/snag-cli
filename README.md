@@ -57,15 +57,44 @@ pnpm test        # vitest
 pnpm lint        # eslint
 ```
 
-## Status
+## Why snag stopped as a product
 
-This repo is published as portfolio: an honest snapshot of a key-free map
-toolchain. A couple of surfaces are **dormant**:
+snag was meant to become a product: a hosted service around Snag Maps, with a
+backend, collaboration, and a paid tier. It deliberately did not get there.
+Three findings, in the order they landed:
 
-- **`snag push`** targets a hosted backend that is not currently running, so the
-  push path and its `SNAG_API_KEY` / `SNAG_BACKEND_URL` env vars are inert. The
-  ingest/validate/view path is fully local and needs no backend.
-- Any `snag.run` documentation links may 404 until the site is up.
+**The ICP stayed uncertain.** I could not name a specific customer who felt this
+problem acutely enough to adopt a dedicated tool. Every candidate was a maybe,
+and a product whose customers are all maybes is not a product yet.
+
+**Thinking hard about the ICP weakened the value prop.** The closer I looked at
+who would actually buy this, the more the pitch dissolved. The teams disciplined
+enough to want structured failure-mode analysis were largely the ones who could
+already get most of it from a careful reviewer and a good prompt. The hosted
+layer was not adding enough on top of that to be worth paying for.
+
+**The experiments showed the skill held most of the value.** I ran a
+pre-registered ablation comparing the full product machinery against a plain
+skill approach: an FMEA lens the coding agent runs itself, no service, no graph
+store. The skill recovered most of the catches; the extra infrastructure earned
+little. When your own experiment says the cheap version is about as good, that
+is a result worth trusting, not a setback to argue with.
+
+So I collapsed the product surface and kept what actually carried the value: the
+[snag-fmea review skill](https://github.com/snag-run/snag-skills) and this CLI,
+both open-sourced as an honest record. The map generator, the backend, and the
+paid plans are parked.
+
+That is why a couple of surfaces here are **dormant**:
+
+- **`snag push`** targets a hosted backend that is not running, so the push path
+  and its `SNAG_API_KEY` / `SNAG_BACKEND_URL` env vars are inert. The
+  ingest / validate / view path is fully local and needs no backend.
+- Any `snag.run` links may 404 until (or unless) the site is up.
+
+This repo stands as the artifact: a working, key-free map toolchain, and a
+decision to stop building around it the moment the evidence said the skill was
+the product.
 
 ## License
 
